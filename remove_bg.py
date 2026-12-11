@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""remove image backgrounds using BRIA RMBG v2.0 (BiRefNet). https://huggingface.co/briaai/RMBG-2.0
+"""remove image backgrounds using BiRefNet.
 
 usage:
     rmbg photo.jpg                    # → photo_no_bg.png (same folder)
@@ -9,8 +9,7 @@ usage:
     rmbg photos/                      # → batch process folder
 
 requires:
-    pip install torch torchvision pillow kornia timm transformers huggingface_hub
-    huggingface-cli login  (RMBG 2.0 is a gated model)
+    pip install torch torchvision pillow kornia timm transformers huggingface_hub einops
 """
 
 from __future__ import annotations
@@ -26,7 +25,11 @@ from PIL import Image
 from torchvision import transforms
 from transformers import AutoModelForImageSegmentation
 
-MODEL_ID = "briaai/RMBG-2.0"
+DEFAULT_MODEL = "birefnet"
+MODEL_IDS = {
+    "birefnet": "ZhengPeng7/BiRefNet",
+    "rmbg2": "briaai/RMBG-2.0",
+}
 IMAGE_SIZE = (1024, 1024)
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".heic"}
 
@@ -57,14 +60,14 @@ def select_device(requested: str | None = None) -> torch.device:
     return torch.device("cpu")
 
 # model
-def load_model(device: torch.device) -> torch.nn.Module:
-    """download (cached after first run) and load RMBG 2.0 onto *device*."""
+def load_model(device: torch.device, model_name: str = DEFAULT_MODEL) -> torch.nn.Module:
     torch.set_float32_matmul_precision("high")
+    dtype = torch.float16 if model_name == "birefnet" and device.type != "cpu" else torch.float32
     model = AutoModelForImageSegmentation.from_pretrained(
-        MODEL_ID,
+        MODEL_IDS[model_name],
         trust_remote_code=True,
     )
-    model.to(device).eval()
+    model.to(device=device, dtype=dtype).eval()
     return model
 
 # core pipeline
@@ -74,7 +77,7 @@ def predict_mask(
     device: torch.device,
 ) -> Image.Image:
     """return an alpha-mask PIL image at the original resolution."""
-    input_tensor = TRANSFORM_IMAGE(image).unsqueeze(0).to(device)
+    input_tensor = TRANSFORM_IMAGE(image).unsqueeze(0).to(device, dtype=model.dtype)
 
     with torch.no_grad():
         preds = model(input_tensor)[-1].sigmoid().cpu()
@@ -177,7 +180,7 @@ SUPPORTED_FORMATS = ", ".join(sorted(IMAGE_EXTENSIONS))
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rmbg",
-        description="remove image backgrounds with BRIA RMBG v2.0.",
+        description="remove image backgrounds locally with BiRefNet.",
         epilog=f"supported formats: {SUPPORTED_FORMATS}",
     )
     parser.add_argument(
@@ -224,6 +227,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="suppress all output except errors.",
     )
     parser.add_argument(
+        "--model",
+        choices=MODEL_IDS,
+        default=DEFAULT_MODEL,
+        help="background removal model (default: birefnet).",
+    )
+    parser.add_argument(
         "--device",
         choices=["mps", "cuda", "cpu"],
         default=None,
@@ -257,8 +266,8 @@ def main() -> None:
         print(f"device: {device.type.upper()}")
 
     if not args.quiet:
-        print(f"loading {MODEL_ID}…")
-    model = load_model(device)
+        print(f"loading {MODEL_IDS[args.model]}…")
+    model = load_model(device, args.model)
     if not args.quiet:
         print("model loaded.\n")
 
