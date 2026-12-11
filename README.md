@@ -20,12 +20,13 @@ uses [BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet) by default. it runs 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
-pip install torch torchvision pillow kornia timm transformers huggingface_hub einops
+pip install torch torchvision pillow kornia timm transformers huggingface_hub einops rich
 ```
 
 ## usage
 
 ```bash
+./rmbg                            # → quick start
 ./rmbg photo.jpg                  # → photo_no_bg.png
 rmbg photo.jpg output.png         # → custom path
 rmbg photo.jpg -o ~/Desktop/      # → output folder

@@ -9,7 +9,7 @@ usage:
     rmbg photos/                      # → batch process folder
 
 requires:
-    pip install torch torchvision pillow kornia timm transformers huggingface_hub einops
+    pip install torch torchvision pillow kornia timm transformers huggingface_hub einops rich
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ from pathlib import Path
 
 import torch
 from PIL import Image
+from rich.console import Console
+from rich.text import Text
 from torchvision import transforms
 from transformers import AutoModelForImageSegmentation
 
@@ -177,11 +179,38 @@ def open_file(path: Path) -> None:
 # cli
 SUPPORTED_FORMATS = ", ".join(sorted(IMAGE_EXTENSIONS))
 
+
+class RmbgParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        console = Console(stderr=True)
+        console.print(Text.assemble(("rmbg: ", "bold red"), message))
+        console.print("Run rmbg --help for examples and options.", style="dim")
+        self.exit(2)
+
+
+def print_quick_start() -> None:
+    console = Console()
+    console.print("rmbg", style="bold cyan")
+    console.print("Remove image backgrounds locally.\n")
+    console.print("  rmbg photo.jpg             Save photo_no_bg.png")
+    console.print("  rmbg photos/ -o cutouts/   Process a folder")
+    console.print("  rmbg --help                See all options")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = RmbgParser(
         prog="rmbg",
+        usage="%(prog)s [OPTIONS] IMAGE_OR_FOLDER [OUTPUT]",
         description="remove image backgrounds locally with BiRefNet.",
-        epilog=f"supported formats: {SUPPORTED_FORMATS}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  rmbg photo.jpg\n"
+            "  rmbg photo.jpg cutout.png\n"
+            "  rmbg photos/ -o cutouts/\n"
+            "  rmbg photo.jpg --model rmbg2\n\n"
+            f"Supported formats: {SUPPORTED_FORMATS}"
+        ),
     )
     parser.add_argument(
         "source",
@@ -247,6 +276,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    if len(sys.argv) == 1:
+        print_quick_start()
+        return
+
     parser = build_parser()
     args = parser.parse_args()
 
@@ -258,7 +291,9 @@ def main() -> None:
         parser.error("source is required (unless --formats is used)")
 
     if not args.source.exists():
-        print(f"error: {args.source} does not exist.")
+        Console(stderr=True).print(
+            Text.assemble(("rmbg: ", "bold red"), f"{args.source} does not exist.")
+        )
         sys.exit(1)
 
     device = select_device(args.device)
