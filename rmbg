@@ -8,7 +8,7 @@ SCRIPT="$SCRIPT_DIR/remove_bg.py"
 
 if [ ! -f "$PYTHON" ]; then
   echo "Error: venv not found at $SCRIPT_DIR/venv" >&2
-  echo "Run: python3 -m venv venv && source venv/bin/activate && pip install torch torchvision pillow kornia timm transformers huggingface_hub einops" >&2
+  echo "Run: python3 -m venv venv && source venv/bin/activate && pip install torch torchvision pillow kornia timm transformers huggingface_hub einops rich" >&2
   exit 1
 fi
 
